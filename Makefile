@@ -29,7 +29,7 @@ C_TEST := $(C_SRC_DIR)/test_client
 CLASSPATH := $(FREGE_JAR):$(BUILD_CLASSES_JAVA):$(BUILD_CLASSES_FREGE)
 TEST_CLASSPATH := $(CLASSPATH):$(BUILD_CLASSES_TEST)
 
-.PHONY: all clean compile-java compile-frege compile-test test native test-native bench run cli tui help
+.PHONY: all clean compile-java compile-frege compile-test test test-python native test-native bench run cli tui help
 
 all: compile-java compile-frege compile-test native
 
@@ -39,7 +39,8 @@ help:
 	@echo "  make compile-java  - Compile Java interop and NIO runtime bridge"
 	@echo "  make compile-frege - Compile pure functional Frege database modules"
 	@echo "  make compile-test  - Compile Frege test suites"
-	@echo "  make test          - Run complete Frege test suite"
+	@echo "  make test          - Run Frege, native and Python tests"
+	@echo "  make test-python   - Run Python client tests"
 	@echo "  make native        - Build C native client library and hardware CRC32C"
 	@echo "  make test-native   - Run C native test suite"
 	@echo "  make bench         - Run streaming throughput and microbenchmarks"
@@ -87,8 +88,11 @@ compile-test: compile-frege $(BUILD_CLASSES_TEST)
 test: compile-test test-native
 	@echo "==> Executing Frege verification and invariant test suite..."
 	@$(JAVA) -Xss8m -Xmx2g -cp $(TEST_CLASSPATH) org.plinth.test.TestRunner
+	@$(MAKE) test-python
+
+test-python:
 	@echo "==> Executing Python client test suite..."
-	@PYTHONPATH=$(ROOT_DIR)/python $(PYTHON) -m unittest discover -s $(ROOT_DIR)/python/tests -p "test_*.py" 2>/dev/null || true
+	@PYTHONPATH="$(ROOT_DIR)/python" $(PYTHON) -m unittest discover -s "$(ROOT_DIR)/python/tests" -p "test_*.py"
 
 native:
 	@echo "==> Building C native client library..."
