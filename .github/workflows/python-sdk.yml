@@ -1,0 +1,36 @@
+name: Python SDK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'python/**'
+      - '.github/workflows/python-sdk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'python/**'
+      - '.github/workflows/python-sdk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  installed-sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and install the SDK wheel
+        run: |
+          python3 -m venv "$RUNNER_TEMP/plinth-venv"
+          python="$RUNNER_TEMP/plinth-venv/bin/python"
+          "$python" -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/plinth-wheels" ./python
+          "$python" -m pip install --no-deps "$RUNNER_TEMP"/plinth-wheels/*.whl
+      - name: Verify the installed CLI and SDK
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/plinth-venv/bin/plinth" --help
+          "$RUNNER_TEMP/plinth-venv/bin/python" -m unittest discover -s "$GITHUB_WORKSPACE/python/tests"
