@@ -4,7 +4,7 @@ Plinth Interactive Command-Line Interface.
 
 import sys
 import argparse
-from .client import PlinthClient, QueryError
+from .client import PlinthClient
 
 
 BANNER = r"""
@@ -24,7 +24,9 @@ def main():
 
     client = PlinthClient(host=args.host, port=args.port)
 
-    if args.execute:
+    if args.execute is not None:
+        if not args.execute.strip():
+            parser.error("--execute requires a non-empty SQL statement")
         try:
             with client:
                 res = client.execute_sql(args.execute)
@@ -41,8 +43,8 @@ def main():
         client.connect()
         print("Connected. Type 'exit' to quit or 'help' for quick commands.\n")
     except Exception as e:
-        print(f"Connection failed: {e}")
-        print("Running in offline parsing verification mode.\n")
+        print(f"Connection failed: {e}", file=sys.stderr)
+        sys.exit(1)
 
     while True:
         try:
@@ -56,6 +58,9 @@ def main():
         if line.lower() in ("exit", "quit"):
             print("Bye.")
             break
+        if line.lower() == "help":
+            print("Commands: help, ping, exit, quit. Other input is sent as SQL.")
+            continue
         if line.lower() == "ping":
             try:
                 ok = client.ping()
