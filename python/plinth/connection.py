@@ -23,6 +23,7 @@ class Connection:
     def connect(self) -> "Connection":
         if self._sock is not None:
             return self
+        sock = None
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -30,7 +31,14 @@ class Connection:
             sock.connect((self.host, self.port))
             self._sock = sock
             return self
-        except Exception as e:
+        except BaseException as e:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass  # Retain the original connection failure.
+            if not isinstance(e, Exception):
+                raise
             raise ConnectionError(f"Failed to connect to {self.host}:{self.port}: {e}") from e
 
     def close(self):
