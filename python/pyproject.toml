@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plinth-client"
-version = "0.1.1"
+dynamic = ["version"]
 authors = [
     { name = "Aneesh Krishna" }
 ]
@@ -21,3 +21,6 @@ dependencies = []
 [project.scripts]
 plinth = "plinth.cli:main"
 plinth-tui = "plinth.tui:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "plinth.__version__"}
