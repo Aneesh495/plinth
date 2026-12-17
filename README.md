@@ -142,7 +142,7 @@ flowchart TD
 - Multiplexed binary protocol with 16-byte fixed headers, correlation IDs, and CRC-32C validation.
 - Java NIO non-blocking server bridge managing concurrent TCP client sessions.
 - Native C99 client SDK with hardware-accelerated CRC-32C (ARM64 NEON / SSE4.2) and SIMD filter/gather kernels.
-- Python client SDK with interactive CLI and real-time ANSI terminal telemetry dashboard (`plinth-tui`).
+- Python client SDK with interactive CLI and ANSI sample telemetry dashboard (`plinth-tui`; no server connection).
 
 ---
 
@@ -285,7 +285,7 @@ plinth> exit
 
 ### 5. Launch Real-Time TUI Dashboard
 ```bash
-# Launch interactive terminal dashboard with ASCII sparklines
+# Launch the simulated terminal dashboard with ASCII sparklines
 bin/plinth-tui
 ```
 
@@ -300,7 +300,7 @@ plinth/
 │   ├── plinth-cli              # Interactive streaming SQL shell
 │   ├── plinth-bench            # Microbenchmark execution runner
 │   ├── plinth-test             # Comprehensive test suite runner
-│   └── plinth-tui              # Real-time ANSI terminal dashboard
+│   └── plinth-tui              # Simulated ANSI terminal dashboard
 ├── benchmarks/                 # Performance benchmarking harnesses
 │   ├── microbench.sh           # High-throughput ingestion microbenchmark
 │   └── stress_test.py          # Concurrent client-server stress harness
@@ -333,7 +333,7 @@ plinth/
 │   │   ├── protocol.py         # Binary frame framing and CRC-32C
 │   │   ├── types.py            # Data types, schemas, and scalar parsing
 │   │   ├── cli.py              # CLI repl entrypoint
-│   │   └── tui.py              # Real-time terminal telemetry dashboard
+│   │   └── tui.py              # Sample terminal telemetry dashboard
 │   └── tests/
 │       ├── test_protocol.py    # Binary codec and CRC-32C tests
 │       └── test_client.py      # Client SDK unit tests
