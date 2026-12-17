@@ -1,15 +1,14 @@
 """
-Plinth Real-Time Terminal User Interface (TUI) Dashboard.
+Plinth sample telemetry dashboard.
 
-Displays live continuous materialized view metrics, event ingestion throughput,
-memory utilization, and compaction telemetry with ASCII sparklines.
+Displays simulated materialized views and ingestion rates with ASCII sparklines.
+This command does not connect to the host or retrieve metrics.
 """
 
 import sys
 import time
 import argparse
 from typing import List, Tuple
-from .client import PlinthClient
 
 
 SPARK_CHARS = [" ", " ", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
@@ -48,7 +47,7 @@ def draw_dashboard(
     # Header
     sys.stdout.write("\033[1;36m")
     sys.stdout.write("========================================================================================\n")
-    sys.stdout.write("  PLINTH MONITOR : Stream-Relational Engine Telemetry & Continuous Query Dashboard\n")
+    sys.stdout.write("  PLINTH MONITOR : Sample Stream-Relational Engine Telemetry\n")
     sys.stdout.write("========================================================================================\n")
     sys.stdout.write("\033[0m")
 
@@ -57,9 +56,9 @@ def draw_dashboard(
     hours, mins = divmod(mins, 60)
     sys.stdout.write(
         f" Server: \033[1;32m{host}:{port}\033[0m  |  "
-        f"Status: \033[1;32mONLINE\033[0m  |  "
+        f"Source: \033[1;33mSIMULATED (not connected)\033[0m  |  "
         f"Engine: \033[1;33mDBSP Differential IVM\033[0m  |  "
-        f"Uptime: \033[1m{hours:02d}:{mins:02d}:{secs:02d}\033[0m\n"
+        f"Elapsed: \033[1m{hours:02d}:{mins:02d}:{secs:02d}\033[0m\n"
     )
     sys.stdout.write("----------------------------------------------------------------------------------------\n\n")
 
@@ -95,17 +94,16 @@ def draw_dashboard(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Plinth Real-Time Terminal Dashboard")
-    parser.add_argument("--host", default="127.0.0.1", help="Plinth server hostname")
-    parser.add_argument("-p", "--port", type=int, default=8443, help="Plinth server port")
+    parser = argparse.ArgumentParser(description="Plinth sample terminal dashboard (simulated telemetry; no connection)")
+    parser.add_argument("--host", default="127.0.0.1", help="Server hostname displayed on the demo dashboard")
+    parser.add_argument("-p", "--port", type=int, default=8443, help="Server port displayed on the demo dashboard")
     parser.add_argument("--interval", type=float, default=1.0, help="Refresh interval in seconds")
     args = parser.parse_args()
 
-    client = PlinthClient(host=args.host, port=args.port)
-    start_time = time.time()
+    start_time = time.monotonic()
     throughput_hist = [0.0] * 24
 
-    # Simulated/sample views if server offline or connecting
+    # Example views only. This dashboard does not query the server.
     default_views = [
         ("trade_aggregates", 2, 10000),
         ("vwap_1m", 150, 45200),
@@ -114,8 +112,7 @@ def main():
 
     try:
         while True:
-            uptime = int(time.time() - start_time)
-            # Query server if reachable
+            uptime = int(time.monotonic() - start_time)
             views = default_views
             eps = 5000.0 + (uptime % 10) * 250.0
             throughput_hist.append(eps)
