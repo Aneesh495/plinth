@@ -1,5 +1,5 @@
 """Exercise the public dashboard command with one deterministic refresh."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import unittest
 from unittest.mock import patch
@@ -22,3 +22,17 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("ONLINE", screen)
         self.assertIn("trade_aggregates", screen)
         self.assertIn("Dashboard closed.", screen)
+
+
+    def test_cli_rejects_invalid_refresh_intervals_before_drawing(self):
+        for interval in ("0", "-0.2", "nan", "inf", "-inf"):
+            with self.subTest(interval=interval):
+                out, err = io.StringIO(), io.StringIO()
+                args = ["plinth-tui", f"--interval={interval}"]
+                with patch("sys.argv", args), redirect_stdout(out), redirect_stderr(err):
+                    with patch("plinth.tui.time.sleep", side_effect=AssertionError("started refresh loop")):
+                        with self.assertRaises(SystemExit) as raised:
+                            tui.main()
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("--interval must be a finite positive number", err.getvalue())
+                self.assertEqual(out.getvalue(), "")
