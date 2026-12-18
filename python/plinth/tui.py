@@ -8,6 +8,7 @@ This command does not connect to the host or retrieve metrics.
 import sys
 import time
 import argparse
+import math
 from typing import List, Tuple
 
 
@@ -99,6 +100,8 @@ def main():
     parser.add_argument("-p", "--port", type=int, default=8443, help="Server port displayed on the demo dashboard")
     parser.add_argument("--interval", type=float, default=1.0, help="Refresh interval in seconds")
     args = parser.parse_args()
+    if not math.isfinite(args.interval) or args.interval <= 0.0:
+        parser.error("--interval must be a finite positive number")
 
     start_time = time.monotonic()
     throughput_hist = [0.0] * 24
