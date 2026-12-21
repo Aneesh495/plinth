@@ -46,6 +46,13 @@ def main():
         print(f"Connection failed: {e}", file=sys.stderr)
         sys.exit(1)
 
+    try:
+        repl(client)
+    finally:
+        client.close()
+
+
+def repl(client):
     while True:
         try:
             line = input("plinth> ").strip()
