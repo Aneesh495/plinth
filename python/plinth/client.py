@@ -28,6 +28,17 @@ class PlinthClient:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
+    def _exchange(self, frame: Frame) -> Frame:
+        self.conn.send_frame(frame)
+        response = self.conn.recv_frame()
+        if response.corr_id != frame.corr_id:
+            # The synchronous request/reply stream is no longer aligned.
+            self.conn.close()
+            raise QueryError(
+                f"Response correlation mismatch: expected {frame.corr_id}, got {response.corr_id}"
+            )
+        return response
+
     def ping(self) -> bool:
         """Send a PING heartbeat frame and verify PONG reply."""
         frame = Frame(
@@ -36,8 +47,7 @@ class PlinthClient:
             corr_id=self.conn.next_corr_id(),
             payload=b"",
         )
-        self.conn.send_frame(frame)
-        resp = self.conn.recv_frame()
+        resp = self._exchange(frame)
         return resp.opcode == OpCode.PONG
 
     def execute_sql(self, sql: str) -> str:
@@ -49,8 +59,7 @@ class PlinthClient:
             corr_id=self.conn.next_corr_id(),
             payload=payload,
         )
-        self.conn.send_frame(frame)
-        resp = self.conn.recv_frame()
+        resp = self._exchange(frame)
         text = resp.payload.decode("utf-8", errors="replace")
         if resp.opcode == OpCode.ERR:
             raise QueryError(f"SQL execution failed: {text}")
@@ -69,8 +78,7 @@ class PlinthClient:
             corr_id=self.conn.next_corr_id(),
             payload=payload,
         )
-        self.conn.send_frame(frame)
-        resp = self.conn.recv_frame()
+        resp = self._exchange(frame)
         if resp.opcode == OpCode.ERR:
             msg = resp.payload.decode("utf-8", errors="replace")
             raise QueryError(f"Ingestion failed: {msg}")
@@ -85,8 +93,7 @@ class PlinthClient:
             corr_id=self.conn.next_corr_id(),
             payload=payload,
         )
-        self.conn.send_frame(frame)
-        resp = self.conn.recv_frame()
+        resp = self._exchange(frame)
         if resp.opcode == OpCode.ERR:
             msg = resp.payload.decode("utf-8", errors="replace")
             raise QueryError(f"Query view failed: {msg}")
@@ -104,8 +111,7 @@ class PlinthClient:
             corr_id=self.conn.next_corr_id(),
             payload=payload,
         )
-        self.conn.send_frame(frame)
-        resp = self.conn.recv_frame()
+        resp = self._exchange(frame)
         if resp.opcode == OpCode.ERR:
             msg = resp.payload.decode("utf-8", errors="replace")
             raise QueryError(f"Subscription failed: {msg}")

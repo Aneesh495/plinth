@@ -3,10 +3,40 @@ Unit tests for Plinth Python client and type conversions.
 """
 
 import unittest
+from unittest.mock import Mock
+from plinth.client import PlinthClient, QueryError
+from plinth.protocol import Frame, OpCode
 from plinth.types import DataType, Field, Schema, parse_scalar
 
 
 class TestTypesAndClient(unittest.TestCase):
+    def test_mismatched_correlation_never_returns_another_requests_reply(self):
+        requests = (
+            ("ping", (), OpCode.PONG),
+            ("execute_sql", ("SELECT 1",), OpCode.ACK),
+            ("ingest", ("ticks", [[1]]), OpCode.ACK),
+            ("query_view", ("ticks",), OpCode.ROW_BATCH),
+            ("subscribe", ("ticks",), OpCode.ACK),
+        )
+        for method, args, opcode in requests:
+            with self.subTest(method=method):
+                client = PlinthClient()
+                client.conn = Mock()
+                client.conn.next_corr_id.return_value = 10
+                client.conn.recv_frame.return_value = Frame(opcode, 0, 9, b"stale")
+                with self.assertRaisesRegex(QueryError, "correlation"):
+                    getattr(client, method)(*args)
+                client.conn.close.assert_called_once_with()
+                self.assertEqual(client.conn.send_frame.call_args.args[0].corr_id, 10)
+
+    def test_matching_correlation_returns_normal_response(self):
+        client = PlinthClient()
+        client.conn = Mock()
+        client.conn.next_corr_id.return_value = 10
+        client.conn.recv_frame.return_value = Frame(OpCode.PONG, 0, 10, b"")
+        self.assertTrue(client.ping())
+        client.conn.close.assert_not_called()
+
     def test_schema_field_indexing(self):
         s = Schema(
             fields=[
