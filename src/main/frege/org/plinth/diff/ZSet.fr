@@ -7,7 +7,6 @@
 module org.plinth.diff.ZSet where
 
 import frege.data.TreeMap as TM
-import org.plinth.common.Value
 
 --- A generalized multiset mapping elements of type a to non-zero signed integer weights.
 --- Forms an Abelian group under addition with point-wise cancellation.

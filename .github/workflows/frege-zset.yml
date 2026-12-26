@@ -1,0 +1,26 @@
+name: Native Frege multiset algebra
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  frege-zset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Compile only isolated pure algebra and its controls
+        run: |
+          test "$(git hash-object lib/frege3.24.405.jar)" = 677bcfc64bcea1f3a45fcf9effdd6c660e60d871
+          mkdir -p "$RUNNER_TEMP/frege-zset"
+          java -version
+          java -cp lib/frege3.24.405.jar frege.compiler.Main -make -d "$RUNNER_TEMP/frege-zset" -sp "src/main/frege:src/test/frege" -fp "$RUNNER_TEMP/frege-zset" src/test/frege/org/plinth/test/NativeZSetControls.fr
+          java -cp "lib/frege3.24.405.jar:$RUNNER_TEMP/frege-zset" org.plinth.test.NativeZSetControls
