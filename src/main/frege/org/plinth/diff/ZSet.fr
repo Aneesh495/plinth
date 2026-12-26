@@ -68,13 +68,14 @@ negateZSet (ZSet m) =
 subZSets :: Ord a => ZSet a -> ZSet a -> ZSet a
 subZSets zs1 zs2 = addZSets zs1 (negateZSet zs2)
 
---- Scalar multiplication: (k * A)(x) = k * A(x).
+--- Scalar multiplication: (k * A)(x) = k * A(x), with JVM Long arithmetic.
+--- A product that wraps to zero is removed just like cancellation.
 scaleZSet :: Long -> ZSet a -> ZSet a
 scaleZSet 0L _ = emptyZSet
 scaleZSet 1L zs = zs
 scaleZSet factor (ZSet m) =
     let scaled = TM.mapValues (\w -> w * factor) m
-    in ZSet scaled
+    in ZSet (TM.filterWithKey (\_ w -> w /= 0L) scaled)
 
 --- Distinct projection: clamps positive weights to 1 and negative weights to 0.
 distinctZSet :: Ord a => ZSet a -> ZSet a
