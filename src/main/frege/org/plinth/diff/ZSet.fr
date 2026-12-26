@@ -7,7 +7,6 @@
 module org.plinth.diff.ZSet where
 
 import frege.data.TreeMap as TM
-import org.plinth.common.Value
 
 --- A generalized multiset mapping elements of type a to non-zero signed integer weights.
 --- Forms an Abelian group under addition with point-wise cancellation.
@@ -69,13 +68,13 @@ negateZSet (ZSet m) =
 subZSets :: Ord a => ZSet a -> ZSet a -> ZSet a
 subZSets zs1 zs2 = addZSets zs1 (negateZSet zs2)
 
---- Scalar multiplication: (k * A)(x) = k * A(x).
-scaleZSet :: Long -> ZSet a -> ZSet a
+--- Scalar multiplication: (k * A)(x) = k * A(x), with JVM Long arithmetic.
+--- A product that wraps to zero is removed just like cancellation.
+scaleZSet :: Ord a => Long -> ZSet a -> ZSet a
 scaleZSet 0L _ = emptyZSet
 scaleZSet 1L zs = zs
 scaleZSet factor (ZSet m) =
-    let scaled = TM.mapValues (\w -> w * factor) m
-    in ZSet scaled
+    fromEntries [(key, weight * factor) | (key, weight) <- TM.each m]
 
 --- Distinct projection: clamps positive weights to 1 and negative weights to 0.
 distinctZSet :: Ord a => ZSet a -> ZSet a

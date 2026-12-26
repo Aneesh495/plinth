@@ -1,0 +1,19 @@
+module org.plinth.test.NativeZSetControls where
+
+import org.plinth.diff.ZSet
+
+assertTrue msg cond =
+    if cond then println msg else error msg
+
+main args = do
+    let base = singletonZSet "a" 4611686018427387904L
+        scaled = scaleZSet 4L base
+        ordinary = fromEntries [("a", 2L), ("b", -3L)]
+    assertTrue "ordinary scaling agrees with repeated addition"
+        (scaleZSet 2L ordinary == addZSets ordinary ordinary)
+    assertTrue "wrapped zero weight is absent"
+        (isZSetEmpty scaled && zsetSize scaled == 0 && lookupWeight "a" scaled == 0L)
+    assertTrue "mixed wrapped and nonzero weights retain only nonzero keys"
+        (toEntries (scaleZSet 4L (fromEntries [("a", 4611686018427387904L), ("b", 2L)])) == [("b", 8L)])
+    assertTrue "ordinary cancellation removes zero weight"
+        (isZSetEmpty (addZSets ordinary (negateZSet ordinary)))
