@@ -70,7 +70,7 @@ subZSets zs1 zs2 = addZSets zs1 (negateZSet zs2)
 
 --- Scalar multiplication: (k * A)(x) = k * A(x), with JVM Long arithmetic.
 --- A product that wraps to zero is removed just like cancellation.
-scaleZSet :: Long -> ZSet a -> ZSet a
+scaleZSet :: Ord a => Long -> ZSet a -> ZSet a
 scaleZSet 0L _ = emptyZSet
 scaleZSet 1L zs = zs
 scaleZSet factor (ZSet m) =
