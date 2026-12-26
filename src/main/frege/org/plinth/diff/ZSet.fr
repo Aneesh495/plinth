@@ -74,8 +74,7 @@ scaleZSet :: Ord a => Long -> ZSet a -> ZSet a
 scaleZSet 0L _ = emptyZSet
 scaleZSet 1L zs = zs
 scaleZSet factor (ZSet m) =
-    let scaled = TM.mapValues (\w -> w * factor) m
-    in ZSet (TM.filterWithKey (\_ w -> w /= 0L) scaled)
+    fromEntries [(key, weight * factor) | (key, weight) <- TM.each m]
 
 --- Distinct projection: clamps positive weights to 1 and negative weights to 0.
 distinctZSet :: Ord a => ZSet a -> ZSet a
