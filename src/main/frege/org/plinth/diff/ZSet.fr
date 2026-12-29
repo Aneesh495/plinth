@@ -156,3 +156,35 @@ deltaJoinZSets leftKey rightKey project left right deltaLeft deltaRight =
     let join = joinZSets leftKey rightKey project
         updatedRight = addZSets right deltaRight
     in addZSets (join deltaLeft updatedRight) (join left deltaRight)
+
+--- A canonical, finite receipt for one pure view update. Entries in each
+--- ZSet are in its existing ascending key order, with zero weights omitted.
+data JoinReplayStep c g = JoinReplayStep {
+    joinDelta     :: ZSet c,
+    joinSnapshot  :: ZSet c,
+    groupDelta    :: ZSet g,
+    groupSnapshot :: ZSet g
+}
+
+--- Maintain an equijoin followed by a signed group projection across a
+--- finite stream. Initialize once, then apply only incremental changes.
+--- Each receipt exposes both deltas and snapshots, so clients can verify
+--- integration without treating these receipts as an external transaction log.
+replayJoinView :: (Ord a, Ord b, Ord k, Ord c, Ord g)
+               => (a -> k) -> (b -> k) -> (a -> b -> c) -> (c -> g)
+               -> ZSet a -> ZSet b -> [(ZSet a, ZSet b)]
+               -> [JoinReplayStep c g]
+replayJoinView leftKey rightKey project group left right batches =
+    let initialView = joinZSets leftKey rightKey project left right
+        initialGroup = mapZSet group initialView
+        (_, receipts) = fold step ((left, right, initialView, initialGroup), []) batches
+    in reverse receipts
+  where
+    step ((l, r, view, grouped), receipts) (dl, dr) =
+        let delta = deltaJoinZSets leftKey rightKey project l r dl dr
+            updatedView = addZSets view delta
+            groupChange = mapZSet group delta
+            updatedGroup = addZSets grouped groupChange
+            receipt = JoinReplayStep delta updatedView groupChange updatedGroup
+            updated = (addZSets l dl, addZSets r dr, updatedView, updatedGroup)
+        in (updated, receipt : receipts)

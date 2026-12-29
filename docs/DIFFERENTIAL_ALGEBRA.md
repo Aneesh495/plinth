@@ -103,6 +103,10 @@ Plinth evaluates incremental joins by indexing prior state snapshots on join key
 
 ---
 
+## Pure finite replay of a composed view
+
+`replayJoinView` initializes a join and signed grouping once, applies each pair of signed input deltas, and returns a `JoinReplayStep` with the canonical join delta, join snapshot, group delta and group snapshot. The group is a linear weighted projection, not SQL COUNT semantics or a claim about the server API. All four values are real native ZSets. Callers choose a bounded set of input batches; the finite receipt list retains snapshots and is not a durable external event log. The native suite compares 5,832 sequential steps (including reversed batch order) against full literal old/new products and independent group totals, and checks that an empty replay emits no receipt.
+
 ## 4. Incremental Aggregation with Monoids
 
 For associative and commutative aggregation functions $(M, \oplus, e)$ such as `SUM`, `COUNT`, and `AVG`:
