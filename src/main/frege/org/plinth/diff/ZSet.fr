@@ -118,3 +118,29 @@ totalWeight (ZSet m) = fold (\acc (_, w) -> acc + w) 0L (TM.each m)
 --- Check if the Z-Set is empty (all weights are zero).
 isZSetEmpty :: ZSet a -> Bool
 isZSetEmpty (ZSet m) = TM.size m == 0
+
+--- Pure, keyed, signed equijoin. Index the right support by key, then probe
+--- only matching buckets. The projection may collide; insertWeight combines
+--- products and removes cancellations (including JVM Long wrap-to-zero).
+--- The index is transient and uses neither external state nor IO.
+joinZSets :: (Ord a, Ord b, Ord k, Ord c)
+          => (a -> k) -> (b -> k) -> (a -> b -> c)
+          -> ZSet a -> ZSet b -> ZSet c
+joinZSets leftKey rightKey project left right =
+    fold probe emptyZSet (toEntries left)
+  where
+    index = fold indexRow empty (toEntries right)
+
+    indexRow m (row, w) =
+        let key = rightKey row
+            bucket = case TM.lookup key m of
+                Nothing -> []
+                Just rows -> rows
+        in TM.insert key ((row, w) : bucket) m
+
+    probe acc (row, weight) =
+        case TM.lookup (leftKey row) index of
+            Nothing -> acc
+            Just matches ->
+                fold (\out (other, w) -> insertWeight (project row other) (weight * w) out)
+                     acc matches

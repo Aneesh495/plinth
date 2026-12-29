@@ -5,6 +5,30 @@ import org.plinth.diff.ZSet
 assertTrue msg cond =
     if cond then println msg else error msg
 
+-- Independent literal oracle: enumerate all six original signed weights and
+-- compute each possible projected output directly, without a join index or
+-- incremental accumulation.
+literalJoin :: [((Int, Int), Long)] -> [((Int, Int), Long)] -> [(Int, Long)]
+literalJoin left right =
+    [(output, weight)
+    | output <- [0, 1, 2]
+    , weight <- [fold (\acc w -> acc + w) 0L
+                    [lw * rw | ((lk, lv), lw) <- left,
+                               ((rk, rv), rw) <- right,
+                               lk == rk && lv + rv == output]]
+    , weight != 0L]
+
+leftRows :: [[((Int, Int), Long)]]
+leftRows = [[((0, 0), a), ((0, 1), b), ((1, 0), c)]
+           | a <- [-2L, 0L, 2L], b <- [-2L, 0L, 2L], c <- [-2L, 0L, 2L]]
+
+rightRows :: [[((Int, Int), Long)]]
+rightRows = [[((0, 0), a), ((0, 1), b), ((2, 0), c)]
+            | a <- [-2L, 0L, 2L], b <- [-2L, 0L, 2L], c <- [-2L, 0L, 2L]]
+
+keyedJoin :: ZSet (Int, Int) -> ZSet (Int, Int) -> ZSet Int
+keyedJoin = joinZSets fst fst (\(_, l) (_, r) -> l + r)
+
 main args = do
     let base = singletonZSet "a" 4611686018427387904L
         scaled = scaleZSet 4L base
@@ -17,3 +41,18 @@ main args = do
         (toEntries (scaleZSet 4L (fromEntries [("a", 4611686018427387904L), ("b", 2L)])) == [("b", 8L)])
     assertTrue "ordinary cancellation removes zero weight"
         (isZSetEmpty (addZSets ordinary (negateZSet ordinary)))
+    assertTrue "729 signed keyed joins equal independent literal outputs"
+        (and [toEntries (keyedJoin (fromEntries l) (fromEntries r)) == literalJoin l r
+             | l <- leftRows, r <- rightRows])
+    assertTrue "projected key collisions cancel to canonical zero"
+        (isZSetEmpty (joinZSets fst fst (\_ _ -> "same")
+            (fromEntries [((0, 0), 2L), ((0, 1), -2L)])
+            (singletonZSet (0, 5) 3L)))
+    assertTrue "wrapped product to zero is absent"
+        (isZSetEmpty (joinZSets id id (\l _ -> l)
+            (singletonZSet "a" 4611686018427387904L)
+            (singletonZSet "a" 4L)))
+    assertTrue "same matched key with different projected rows preserves signed multiplicity"
+        (toEntries (keyedJoin (singletonZSet (0, 1) (-3L))
+                              (fromEntries [((0, 0), 2L), ((0, 1), 5L)]))
+          == [(1, -6L), (2, -15L)])
