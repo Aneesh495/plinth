@@ -244,6 +244,18 @@ Measured on Apple Silicon (M-series, 8 cores, 16 GB RAM):
 - Python 3.9+ (for Python SDK and TUI dashboard)
 - Standard C compiler (`clang` or `gcc` with C99 support)
 
+### Offline signed join preview (native Frege)
+
+With a JDK and `java` / `javac` on PATH, the isolated pure algebra can run without the server, data files, credentials, Python or network:
+
+```sh
+sh scripts/replay-join-view.sh 1 2 3 1 4 2 1 2 -3 1 4 -2
+```
+
+Each six-field batch is `left-key left-value left-weight right-key right-value right-weight`. The example inserts two matching weighted rows, then retracts both. A join projects the sum of the two values; its grouping projects that sum modulo two. Every step emits a canonical signed join delta, complete join snapshot, group delta and group snapshot as sorted `key:weight` entries (`-` indicates empty). Signed weights are intentional; zero represents no change.
+
+The preview accepts 1–128 batches, keys and values between −1,000 and 1,000, and weights between −1,000,000 and 1,000,000. Invalid input exits nonzero before printing any receipt. This preview compiles only the pure Frege modules in a temporary directory and is not a running SQL server or a durable transaction log. See [differential algebra](docs/DIFFERENTIAL_ALGEBRA.md#pure-finite-replay-of-a-composed-view) for the native APIs.
+
 ### 1. Build the Engine
 ```bash
 # Clone the repository
