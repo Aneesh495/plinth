@@ -92,6 +92,8 @@ where $R_{prev} = \mathcal{I}(\Delta R)[t-1]$ and $S_{prev} = \mathcal{I}(\Delta
 Equivalently, using the updated state $S_{curr} = S_{prev} + \Delta S$:
 $$\Delta(R \bowtie S) = (\Delta R \bowtie S_{curr}) + (R_{prev} \bowtie \Delta S)$$
 
+The pure Frege `joinZSets` operator accepts arbitrary left and right key functions and an output projection. It builds an ordered index over the right support, probes only matching keys, and combines weights when distinct pairs project to the same output. The weights use JVM signed 64-bit wrap arithmetic; products or sums that wrap to zero vanish from the canonical support. The isolated native control suite compares all 729 small signed relation pairs to a literal nested-product oracle and separately checks cancellation and overflow.
+
 Plinth evaluates incremental joins by indexing prior state snapshots on join keys, executing two one-sided delta lookups per step:
 1. Probe $S_{curr}$ with each tuple in $\Delta R$.
 2. Probe $R_{prev}$ with each tuple in $\Delta S$.
