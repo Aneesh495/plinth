@@ -29,6 +29,34 @@ rightRows = [[((0, 0), a), ((0, 1), b), ((2, 0), c)]
 keyedJoin :: ZSet (Int, Int) -> ZSet (Int, Int) -> ZSet Int
 keyedJoin = joinZSets fst fst (\(_, l) (_, r) -> l + r)
 
+-- Raw list concatenation represents adding a delta; the literal oracle
+-- deliberately keeps duplicate tuples before multiplication.
+literalDelta :: [((Int, Int), Long)] -> [((Int, Int), Long)]
+             -> [((Int, Int), Long)] -> [((Int, Int), Long)] -> [(Int, Long)]
+literalDelta l r dl dr =
+    let before = literalJoin l r
+        after = literalJoin (l ++ dl) (r ++ dr)
+        weight xs key = fold (\acc (k, w) -> if k == key then acc + w else acc) 0L xs
+    in [(key, change) | key <- [0, 1, 2],
+                         change <- [weight after key - weight before key],
+                         change != 0L]
+
+deltaPairs :: [([((Int, Int), Long)], [((Int, Int), Long)])]
+deltaPairs = [
+    ([], []),
+    ([((0, 1), -2L), ((1, 0), 2L)], [((0, 0), 2L), ((2, 0), -2L)]),
+    ([((0, 0), 1L), ((0, 0), 1L)], [((0, 1), -1L), ((0, 1), -1L)]),
+    ([((0, 0), -2L), ((0, 1), -2L)], [((0, 0), 2L), ((0, 1), 2L)])]
+
+deltaControl l r dl dr =
+    let oldL = fromEntries l
+        oldR = fromEntries r
+        dL = fromEntries dl
+        dR = fromEntries dr
+        result = deltaJoinZSets fst fst (\(_, a) (_, b) -> a + b) oldL oldR dL dR
+        alternate = addZSets (keyedJoin dL oldR) (keyedJoin (addZSets oldL dL) dR)
+    in toEntries result == literalDelta l r dl dr && result == alternate
+
 main args = do
     let base = singletonZSet "a" 4611686018427387904L
         scaled = scaleZSet 4L base
@@ -56,3 +84,12 @@ main args = do
         (toEntries (keyedJoin (singletonZSet (0, 1) (-3L))
                               (fromEntries [((0, 0), 2L), ((0, 1), 5L)]))
           == [(1, -6L), (2, -15L)])
+    assertTrue "2916 signed delta batches equal literal snapshots and opposite decomposition"
+        (and [deltaControl l r dl dr | l <- leftRows, r <- rightRows, (dl, dr) <- deltaPairs])
+    assertTrue "simultaneous insertions account for the cross term exactly once"
+        (toEntries (deltaJoinZSets id id (\l _ -> l) emptyZSet emptyZSet
+            (singletonZSet "x" 3L) (singletonZSet "x" 4L)) == [("x", 12L)])
+    assertTrue "simultaneous deletions retract prior product once"
+        (toEntries (deltaJoinZSets id id (\l _ -> l)
+            (singletonZSet "x" 3L) (singletonZSet "x" 4L)
+            (singletonZSet "x" (-3L)) (singletonZSet "x" (-4L))) == [("x", -12L)])
