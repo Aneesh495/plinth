@@ -57,6 +57,41 @@ deltaControl l r dl dr =
         alternate = addZSets (keyedJoin dL oldR) (keyedJoin (addZSets oldL dL) dR)
     in toEntries result == literalDelta l r dl dr && result == alternate
 
+literalWeight :: [(Int, Long)] -> Int -> Long
+literalWeight entries key = fold (\acc (k, w) -> if k == key then acc + w else acc) 0L entries
+
+literalDifference :: [Int] -> [(Int, Long)] -> [(Int, Long)] -> [(Int, Long)]
+literalDifference keys old new =
+    [(k, w) | k <- keys, w <- [literalWeight new k - literalWeight old k], w != 0L]
+
+literalGroup :: [(Int, Long)] -> [(Int, Long)]
+literalGroup entries =
+    [(k, w) | k <- [0, 1],
+              w <- [fold (\acc (n, weight) -> if n `mod` 2 == k then acc + weight else acc)
+                         0L entries],
+              w != 0L]
+
+literalReplay l r [] = []
+literalReplay l r ((dl, dr):rest) =
+    let newL = l ++ dl
+        newR = r ++ dr
+        before = literalJoin l r
+        after = literalJoin newL newR
+        gBefore = literalGroup before
+        gAfter = literalGroup after
+    in ((literalDifference [0, 1, 2] before after, after),
+        (literalDifference [0, 1] gBefore gAfter, gAfter)) : literalReplay newL newR rest
+
+replayOutput :: JoinReplayStep Int Int -> (([(Int, Long)], [(Int, Long)]), ([(Int, Long)], [(Int, Long)]))
+replayOutput step = ((toEntries step.joinDelta, toEntries step.joinSnapshot),
+                     (toEntries step.groupDelta, toEntries step.groupSnapshot))
+
+replayControl l r batches =
+    let actual = replayJoinView fst fst (\(_, a) (_, b) -> a + b) (\v -> v `mod` 2)
+                                 (fromEntries l) (fromEntries r)
+                                 [(fromEntries dl, fromEntries dr) | (dl, dr) <- batches]
+    in map replayOutput actual == literalReplay l r batches
+
 main args = do
     let base = singletonZSet "a" 4611686018427387904L
         scaled = scaleZSet 4L base
@@ -93,3 +128,9 @@ main args = do
         (toEntries (deltaJoinZSets id id (\l _ -> l)
             (singletonZSet "x" 3L) (singletonZSet "x" 4L)
             (singletonZSet "x" (-3L)) (singletonZSet "x" (-4L))) == [("x", -12L)])
+    assertTrue "2916 sequential join and grouped receipt steps equal literal full recomputation"
+        (and [replayControl l r deltaPairs | l <- leftRows, r <- rightRows])
+    assertTrue "reordered batches preserve correct intermediate snapshots"
+        (and [replayControl l r (reverse deltaPairs) | l <- leftRows, r <- rightRows])
+    assertTrue "an empty replay emits no step"
+        (replayControl [((0, 1), 1L)] [((0, 1), 1L)] [])
