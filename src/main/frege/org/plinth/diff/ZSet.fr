@@ -144,3 +144,15 @@ joinZSets leftKey rightKey project left right =
             Just matches ->
                 fold (\out (other, w) -> insertWeight (project row other) (weight * w) out)
                      acc matches
+
+--- Incremental join delta for simultaneous changes on both inputs:
+---   delta(left) JOIN (right + delta(right)) + left JOIN delta(right).
+--- Bilinearity includes the cross term exactly once, even on retractions.
+--- Inputs are the old snapshots followed by their two signed changes.
+deltaJoinZSets :: (Ord a, Ord b, Ord k, Ord c)
+               => (a -> k) -> (b -> k) -> (a -> b -> c)
+               -> ZSet a -> ZSet b -> ZSet a -> ZSet b -> ZSet c
+deltaJoinZSets leftKey rightKey project left right deltaLeft deltaRight =
+    let join = joinZSets leftKey rightKey project
+        updatedRight = addZSets right deltaRight
+    in addZSets (join deltaLeft updatedRight) (join left deltaRight)

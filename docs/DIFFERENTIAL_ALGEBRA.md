@@ -94,6 +94,8 @@ $$\Delta(R \bowtie S) = (\Delta R \bowtie S_{curr}) + (R_{prev} \bowtie \Delta S
 
 The pure Frege `joinZSets` operator accepts arbitrary left and right key functions and an output projection. It builds an ordered index over the right support, probes only matching keys, and combines weights when distinct pairs project to the same output. The weights use JVM signed 64-bit wrap arithmetic; products or sums that wrap to zero vanish from the canonical support. The isolated native control suite compares all 729 small signed relation pairs to a literal nested-product oracle and separately checks cancellation and overflow.
 
+The pure native `deltaJoinZSets` function implements the updated-right form directly. It accepts both old snapshots followed by both signed deltas; its result is the difference between the old and updated projected joins, not a complete snapshot. The term containing both incoming changes is included exactly once. Native controls compare 2,916 signed batches against a literal snapshot difference and the alternate updated-left decomposition, including simultaneous insertions and retractions.
+
 Plinth evaluates incremental joins by indexing prior state snapshots on join keys, executing two one-sided delta lookups per step:
 1. Probe $S_{curr}$ with each tuple in $\Delta R$.
 2. Probe $R_{prev}$ with each tuple in $\Delta S$.
