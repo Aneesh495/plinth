@@ -1,0 +1,71 @@
+--- Bounded offline signed join preview. No database, network or storage.
+module org.plinth.diff.JoinReplayCLI where
+
+import org.plinth.diff.ZSet
+
+type Rows = ZSet (Int, Int)
+type Batch = (Rows, Rows)
+
+usage :: String
+usage = "Usage: replay-join-view.sh LK LV LW RK RV RW [LK LV LW RK RV RW ...]"
+
+parseIntBound :: Int -> String -> Either String Int
+parseIntBound bound raw =
+    case raw.int of
+        Left _ -> Left ("invalid integer: " ++ raw)
+        Right n -> if n < -bound || n > bound
+                   then Left ("integer outside bound: " ++ raw)
+                   else Right n
+
+parseBatch :: [String] -> Either String Batch
+parseBatch [lk, lv, lw, rk, rv, rw] =
+    case (parseIntBound 1000 lk, parseIntBound 1000 lv,
+          parseIntBound 1000000 lw, parseIntBound 1000 rk,
+          parseIntBound 1000 rv, parseIntBound 1000000 rw) of
+        (Right a, Right b, Right c, Right d, Right e, Right f) ->
+            Right (singletonZSet (a, b) (fromIntegral c),
+                   singletonZSet (d, e) (fromIntegral f))
+        _ -> Left "each batch requires bounded integer key, value and weight fields"
+parseBatch _ = Left "each batch requires six fields"
+
+parseBatches :: [String] -> Either String [Batch]
+parseBatches args
+    | null args = Left "provide at least one batch"
+    | length args > 768 = Left "at most 128 batches"
+    | length args `mod` 6 != 0 = Left "incomplete batch"
+    | otherwise = parseAll args
+  where
+    parseAll [] = Right []
+    parseAll xs =
+        case parseBatch (take 6 xs) of
+            Left err -> Left err
+            Right batch -> case parseAll (drop 6 xs) of
+                Left err -> Left err
+                Right rest -> Right (batch : rest)
+
+renderEntries :: ZSet Int -> String
+renderEntries values =
+    if isZSetEmpty values then "-"
+    else joined "," [show key ++ ":" ++ show weight | (key, weight) <- toEntries values]
+
+renderStep :: (Int, JoinReplayStep Int Int) -> String
+renderStep (i, step) =
+    "step=" ++ show i ++ " join_delta=" ++ renderEntries step.joinDelta
+    ++ " join_snapshot=" ++ renderEntries step.joinSnapshot
+    ++ " group_delta=" ++ renderEntries step.groupDelta
+    ++ " group_snapshot=" ++ renderEntries step.groupSnapshot
+
+renderReplay :: [String] -> Either String [String]
+renderReplay args =
+    case parseBatches args of
+        Left err -> Left err
+        Right batches ->
+            let steps = replayJoinView fst fst (\(_, a) (_, b) -> a + b)
+                           (\v -> v `mod` 2) emptyZSet emptyZSet batches
+            in Right ("plinth-join-replay-v1" : map renderStep (zip [1 .. length steps] steps))
+
+main :: [String] -> IO ()
+main ["--help"] = println usage
+main args = case renderReplay args of
+    Left err -> error (err ++ "; " ++ usage)
+    Right lines -> mapM_ println lines

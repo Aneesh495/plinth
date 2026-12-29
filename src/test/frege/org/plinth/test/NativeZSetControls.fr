@@ -1,6 +1,7 @@
 module org.plinth.test.NativeZSetControls where
 
 import org.plinth.diff.ZSet
+import org.plinth.diff.JoinReplayCLI as CLI
 
 assertTrue msg cond =
     if cond then println msg else error msg
@@ -92,6 +93,10 @@ replayControl l r batches =
                                  [(fromEntries dl, fromEntries dr) | (dl, dr) <- batches]
     in map replayOutput actual == literalReplay l r batches
 
+rejectedArgs args = case CLI.renderReplay args of
+    Left _ -> true
+    Right _ -> false
+
 main args = do
     let base = singletonZSet "a" 4611686018427387904L
         scaled = scaleZSet 4L base
@@ -134,3 +139,17 @@ main args = do
         (and [replayControl l r (reverse deltaPairs) | l <- leftRows, r <- rightRows])
     assertTrue "an empty replay emits no step"
         (replayControl [((0, 1), 1L)] [((0, 1), 1L)] [])
+    assertTrue "offline replay renders exact canonical insertion and retraction receipts"
+        (CLI.renderReplay ["1","2","3","1","4","2","1","2","-3","1","4","-2"] ==
+            Right ["plinth-join-replay-v1",
+                   "step=1 join_delta=6:6 join_snapshot=6:6 group_delta=0:6 group_snapshot=0:6",
+                   "step=2 join_delta=6:-6 join_snapshot=- group_delta=0:-6 group_snapshot=-"])
+    assertTrue "offline replay rejects malformed, incomplete, out-of-range and oversized batches"
+        (and [rejectedArgs x | x <- [[], ["1"], ["x","0","1","0","0","1"],
+             ["1001","0","1","0","0","1"], ["0","0","1000001","0","0","1"],
+             ["0","0","1","0","0","2147483648"], replicate 774 "0"]])
+    assertTrue "128 batch limit is accepted and keeps canonical output"
+        (case CLI.renderReplay (replicate 768 "0") of
+            Left _ -> false
+            Right lines -> length lines == 129 &&
+                last lines == "step=128 join_delta=- join_snapshot=- group_delta=- group_snapshot=-")
