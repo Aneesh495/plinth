@@ -26,3 +26,31 @@ jobs:
           java -cp "lib/frege3.24.405.jar:$RUNNER_TEMP/frege-zset" org.plinth.test.NativeZSetControls
       - name: Check custom native CLI receipts against an independent literal oracle
         run: python3 scripts/verify_join_replay.py "lib/frege3.24.405.jar:$RUNNER_TEMP/frege-zset"
+
+      - name: Reproduce and execute the detached signed join source kit
+        run: |
+          python3 scripts/package_join_source.py "$RUNNER_TEMP/plinth-join-source.tar"
+          python3 scripts/package_join_source.py "$RUNNER_TEMP/plinth-join-source-again.tar"
+          cmp "$RUNNER_TEMP/plinth-join-source.tar" "$RUNNER_TEMP/plinth-join-source-again.tar"
+          mkdir "$RUNNER_TEMP/plinth-join-detached"
+          tar xf "$RUNNER_TEMP/plinth-join-source.tar" -C "$RUNNER_TEMP/plinth-join-detached"
+          cd "$RUNNER_TEMP/plinth-join-detached"
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          expected = json.loads(pathlib.Path("MANIFEST.json").read_text())
+          actual = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in pathlib.Path(".").rglob("*")
+                    if p.is_file() and p.name != "MANIFEST.json"}
+          assert actual == expected and len(actual) == 8
+          print("All eight standalone source files exactly bound")
+          PY
+          python3 scripts/package_join_source.py "$RUNNER_TEMP/plinth-join-source-relocated.tar"
+          cmp "$RUNNER_TEMP/plinth-join-source.tar" "$RUNNER_TEMP/plinth-join-source-relocated.tar"
+          cd "$RUNNER_TEMP"
+          python3 "$RUNNER_TEMP/plinth-join-detached/scripts/verify_join_source.py" "$GITHUB_WORKSPACE/lib/frege3.24.405.jar"
+      - name: Preserve isolated signed join source
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-signed-join-source
+          path: ${{ runner.temp }}/plinth-join-source.tar
+          if-no-files-found: error

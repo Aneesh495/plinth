@@ -11,7 +11,7 @@ def nonzero(counter):
     return {k:v for k,v in sorted(counter.items()) if v}
 def diff(before, after):
     return nonzero({k:after.get(k,0)-before.get(k,0) for k in before.keys()|after.keys()})
-def oracle(batches, distinct=False):
+def oracle(batches, distinct=False, modulus=2):
     left,right=collections.Counter(),collections.Counter()
     prev_join,prev_group={},{}
     results=[]
@@ -24,15 +24,16 @@ def oracle(batches, distinct=False):
                     join[v+u]+=w*z
         join=nonzero(join)
         for value,weight in join.items():
-            group[value%2] += int(weight>0) if distinct else weight
+            group[value%modulus] += int(weight>0) if distinct else weight
         group=nonzero(group)
         results.append({"step":i,"join_delta":diff(prev_join,join),"join_snapshot":join,
                         "group_delta":diff(prev_group,group),"group_snapshot":group})
         prev_join,prev_group=join,group
     return results
-def parse(stdout, distinct=False):
+def parse(stdout, distinct=False, modulus=None):
     lines=stdout.splitlines()
-    expected="plinth-distinct-join-replay-v1" if distinct else "plinth-join-replay-v1"
+    prefix="plinth-distinct-join-replay" if distinct else "plinth-join-replay"
+    expected=prefix+"-v1" if modulus is None else prefix+f"-v2 modulus={modulus}"
     if not lines or lines[0]!=expected: raise ValueError("wrong native format")
     rows=[]
     for line in lines[1:]:
@@ -55,6 +56,14 @@ def check_receipt_parser():
     header="plinth-distinct-join-replay-v1\n"
     if parse(header+valid,True)!=[{"step":1,"join_delta":{6:6},"join_snapshot":{6:6},"group_delta":{0:1},"group_snapshot":{0:1}}]:
         raise AssertionError("canonical receipt parser rejected valid result")
+    if parse("plinth-distinct-join-replay-v2 modulus=3\n"+valid,True,3)!=parse(header+valid,True):
+        raise AssertionError("version-2 modulus parser changed receipt fields")
+    try:
+        parse("plinth-distinct-join-replay-v2 modulus=7\n"+valid,True,3)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("receipt with wrong modulus was accepted")
     malformed=[
         header+valid+" step=1",
         header+valid.replace("step=1","step=2"),
@@ -73,19 +82,27 @@ def check_receipt_parser():
 def main():
     check_receipt_parser()
     source, target, classpath=sys.argv[1:]
-    output={"schema":"plinth-join-replay-pages-v2","source":source,"scenarios":[]}
+    moduli=[1,2,3,7,64]
+    output={"schema":"plinth-join-replay-pages-v3","source":source,"moduli":moduli,"scenarios":[]}
     for name,batches in SCENARIOS.items():
         args=[str(x) for batch in batches for x in batch]
-        modes={}
-        for mode in ("weighted","distinct"):
-            distinct=mode=="distinct"
-            flag=["--distinct"] if distinct else []
-            result=subprocess.run(["java","-cp",classpath,"org.plinth.diff.JoinReplayCLI",*flag,*args],
-                                  check=True,capture_output=True,text=True,timeout=15)
-            actual=parse(result.stdout,distinct)
-            expected=oracle(batches,distinct)
-            if actual!=expected: raise AssertionError((name,mode,actual,expected))
-            modes[mode]=actual
-        output["scenarios"].append({"id":name,"batches":batches,"modes":modes})
+        captured={}
+        for modulus in moduli:
+            modes={}
+            for mode in ("weighted","distinct"):
+                distinct=mode=="distinct"
+                flag=["--distinct"] if distinct else []
+                result=subprocess.run(["java","-cp",classpath,"org.plinth.diff.JoinReplayCLI",*flag,
+                                       "--modulus",str(modulus),*args],
+                                      check=True,capture_output=True,text=True,timeout=15)
+                actual=parse(result.stdout,distinct,modulus)
+                expected=oracle(batches,distinct,modulus)
+                if actual!=expected: raise AssertionError((name,modulus,mode,actual,expected))
+                modes[mode]=actual
+            captured[str(modulus)]=modes
+        output["scenarios"].append({"id":name,"batches":batches,"moduli":captured})
+    count=sum(len(rows) for scenario in output["scenarios"]
+              for modes in scenario["moduli"].values() for rows in modes.values())
+    print(f"Captured {count} independently verified native Frege steps across {len(moduli)} moduli")
     pathlib.Path(target).write_text(json.dumps(output,indent=2,sort_keys=True)+"\n")
 if __name__=="__main__": main()
