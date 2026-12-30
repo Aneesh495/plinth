@@ -107,6 +107,22 @@ Plinth evaluates incremental joins by indexing prior state snapshots on join key
 
 `replayJoinView` initializes a join and signed grouping once, applies each pair of signed input deltas, and returns a `JoinReplayStep` with the canonical join delta, join snapshot, group delta and group snapshot. The group is a linear weighted projection, not SQL COUNT semantics or a claim about the server API. All four values are real native ZSets. Callers choose a bounded set of input batches; the finite receipt list retains snapshots and is not a durable external event log. The native suite compares 5,832 sequential steps (including reversed batch order) against full literal old/new products and independent group totals, and checks that an empty replay emits no receipt.
 
+### Nonlinear distinct membership
+
+`distinctDeltaZSet before delta` computes the signed change in the indicator
+`weight > 0` for each touched projected row. It inspects only canonical
+nonzero delta keys; unchanged positive multiplicities produce no change.
+Signed Long addition follows the existing JVM wrap semantics.
+
+`replayDistinctJoinView` uses those indicator crossings to maintain grouped
+counts of distinct positive projected join outputs, not counts of pairs or
+raw multiplicities. Signed join snapshots and deltas remain unchanged.
+A zero crossing adds or retracts one unit from its group; simultaneous
+changes that cancel in the projected join are coalesced before membership
+is evaluated. The offline CLI flag `--distinct` selects this mode and emits
+a separate versioned header. This is a finite pure replay, not a claim
+about SQL server support.
+
 ## 4. Incremental Aggregation with Monoids
 
 For associative and commutative aggregation functions $(M, \oplus, e)$ such as `SUM`, `COUNT`, and `AVG`:

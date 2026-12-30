@@ -157,6 +157,17 @@ deltaJoinZSets leftKey rightKey project left right deltaLeft deltaRight =
         updatedRight = addZSets right deltaRight
     in addZSets (join deltaLeft updatedRight) (join left deltaRight)
 
+--- Change in positive-membership indicators, not the distinct projection of
+--- the incoming delta. Only keys with changed weights need inspection.
+--- Addition follows the same signed JVM Long semantics as insertWeight.
+distinctDeltaZSet :: Ord a => ZSet a -> ZSet a -> ZSet a
+distinctDeltaZSet before delta =
+    fromEntries [(key, indicator (lookupWeight key before + change)
+                      - indicator (lookupWeight key before))
+                | (key, change) <- toEntries delta]
+  where
+    indicator weight = if weight > 0L then 1L else 0L
+
 --- A canonical, finite receipt for one pure view update. Entries in each
 --- ZSet are in its existing ascending key order, with zero weights omitted.
 data JoinReplayStep c g = JoinReplayStep {
@@ -174,16 +185,35 @@ replayJoinView :: (Ord a, Ord b, Ord k, Ord c, Ord g)
                => (a -> k) -> (b -> k) -> (a -> b -> c) -> (c -> g)
                -> ZSet a -> ZSet b -> [(ZSet a, ZSet b)]
                -> [JoinReplayStep c g]
-replayJoinView leftKey rightKey project group left right batches =
+replayJoinView leftKey rightKey project group =
+    replayJoinViewWith leftKey rightKey project (mapZSet group)
+                       (\_ delta -> mapZSet group delta)
+
+--- Incremental projected join followed by positive distinct membership and
+--- grouped counts of distinct projected rows. Multiplicity changes that
+--- do not cross zero emit no group change, including signed retractions.
+replayDistinctJoinView :: (Ord a, Ord b, Ord k, Ord c, Ord g)
+                       => (a -> k) -> (b -> k) -> (a -> b -> c) -> (c -> g)
+                       -> ZSet a -> ZSet b -> [(ZSet a, ZSet b)]
+                       -> [JoinReplayStep c g]
+replayDistinctJoinView leftKey rightKey project group =
+    replayJoinViewWith leftKey rightKey project (mapZSet group . distinctZSet)
+                       (\before delta -> mapZSet group (distinctDeltaZSet before delta))
+
+replayJoinViewWith :: (Ord a, Ord b, Ord k, Ord c, Ord g)
+                   => (a -> k) -> (b -> k) -> (a -> b -> c)
+                   -> (ZSet c -> ZSet g) -> (ZSet c -> ZSet c -> ZSet g)
+                   -> ZSet a -> ZSet b -> [(ZSet a, ZSet b)]
+                   -> [JoinReplayStep c g]
+replayJoinViewWith leftKey rightKey project initialGroup groupDeltaFor left right batches =
     let initialView = joinZSets leftKey rightKey project left right
-        initialGroup = mapZSet group initialView
-        (_, receipts) = fold step ((left, right, initialView, initialGroup), []) batches
+        (_, receipts) = fold step ((left, right, initialView, initialGroup initialView), []) batches
     in reverse receipts
   where
     step ((l, r, view, grouped), receipts) (dl, dr) =
         let delta = deltaJoinZSets leftKey rightKey project l r dl dr
             updatedView = addZSets view delta
-            groupChange = mapZSet group delta
+            groupChange = groupDeltaFor view delta
             updatedGroup = addZSets grouped groupChange
             receipt = JoinReplayStep delta updatedView groupChange updatedGroup
             updated = (addZSets l dl, addZSets r dr, updatedView, updatedGroup)

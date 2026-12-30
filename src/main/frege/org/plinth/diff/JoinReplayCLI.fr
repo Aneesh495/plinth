@@ -7,7 +7,7 @@ type Rows = ZSet (Int, Int)
 type Batch = (Rows, Rows)
 
 usage :: String
-usage = "Usage: replay-join-view.sh LK LV LW RK RV RW [LK LV LW RK RV RW ...]"
+usage = "Usage: replay-join-view.sh [--distinct] LK LV LW RK RV RW [LK LV LW RK RV RW ...]"
 
 parseIntBound :: Int -> String -> Either String Int
 parseIntBound bound raw =
@@ -56,13 +56,19 @@ renderStep (i, step) =
     ++ " group_snapshot=" ++ renderEntries step.groupSnapshot
 
 renderReplay :: [String] -> Either String [String]
-renderReplay args =
+renderReplay ("--distinct":args) = renderReplayMode true args
+renderReplay args = renderReplayMode false args
+
+renderReplayMode :: Bool -> [String] -> Either String [String]
+renderReplayMode distinct args =
     case parseBatches args of
         Left err -> Left err
         Right batches ->
-            let steps = replayJoinView fst fst (\(_, a) (_, b) -> a + b)
+            let replay = if distinct then replayDistinctJoinView else replayJoinView
+                steps = replay fst fst (\(_, a) (_, b) -> a + b)
                            (\v -> v `mod` 2) emptyZSet emptyZSet batches
-            in Right ("plinth-join-replay-v1" : map renderStep (zip [1 .. length steps] steps))
+                header = if distinct then "plinth-distinct-join-replay-v1" else "plinth-join-replay-v1"
+            in Right (header : map renderStep (zip [1 .. length steps] steps))
 
 main :: [String] -> IO ()
 main ["--help"] = println usage
