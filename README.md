@@ -254,6 +254,12 @@ sh scripts/replay-join-view.sh 1 2 3 1 4 2 1 2 -3 1 4 -2
 
 Each six-field batch is `left-key left-value left-weight right-key right-value right-weight`. The example inserts two matching weighted rows, then retracts both. A join projects the sum of the two values; its grouping projects that sum modulo two. Every step emits a canonical signed join delta, complete join snapshot, group delta and group snapshot as sorted `key:weight` entries (`-` indicates empty). Signed weights are intentional; zero represents no change.
 
+For grouped distinct positive projected values rather than weighted group
+totals, add `--distinct` before the six-field batches. A change of a
+positive projected weight from 6 to 8 does not alter the group's distinct
+count; crossing back to zero retracts one. The versioned receipt header
+is `plinth-distinct-join-replay-v1`.
+
 The preview accepts 1–128 batches, keys and values between −1,000 and 1,000, and weights between −1,000,000 and 1,000,000. Invalid input exits nonzero before printing any receipt. This preview compiles only the pure Frege modules in a temporary directory and is not a running SQL server or a durable transaction log. See [differential algebra](docs/DIFFERENTIAL_ALGEBRA.md#pure-finite-replay-of-a-composed-view) for the native APIs.
 
 ### 1. Build the Engine

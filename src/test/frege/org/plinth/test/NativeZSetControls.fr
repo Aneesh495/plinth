@@ -93,6 +93,32 @@ replayControl l r batches =
                                  [(fromEntries dl, fromEntries dr) | (dl, dr) <- batches]
     in map replayOutput actual == literalReplay l r batches
 
+-- Independent distinct grouping evaluates each projected output's full
+-- literal weight first. It never calls distinctZSet or a delta operator.
+literalDistinctGroup :: [(Int, Long)] -> [(Int, Long)]
+literalDistinctGroup entries =
+    [(k, count) | k <- [0, 1],
+                  count <- [fold (\acc (n, w) -> if n `mod` 2 == k && w > 0L then acc + 1L else acc)
+                                 0L entries],
+                  count != 0L]
+
+literalDistinctReplay l r [] = []
+literalDistinctReplay l r ((dl, dr):rest) =
+    let newL = l ++ dl
+        newR = r ++ dr
+        before = literalJoin l r
+        after = literalJoin newL newR
+        gBefore = literalDistinctGroup before
+        gAfter = literalDistinctGroup after
+    in ((literalDifference [0, 1, 2] before after, after),
+        (literalDifference [0, 1] gBefore gAfter, gAfter)) : literalDistinctReplay newL newR rest
+
+distinctReplayControl l r batches =
+    let actual = replayDistinctJoinView fst fst (\(_, a) (_, b) -> a + b) (\v -> v `mod` 2)
+                                         (fromEntries l) (fromEntries r)
+                                         [(fromEntries dl, fromEntries dr) | (dl, dr) <- batches]
+    in map replayOutput actual == literalDistinctReplay l r batches
+
 rejectedArgs args = case CLI.renderReplay args of
     Left _ -> true
     Right _ -> false
@@ -153,3 +179,23 @@ main args = do
             Left _ -> false
             Right lines -> length lines == 129 &&
                 last lines == "step=128 join_delta=- join_snapshot=- group_delta=- group_snapshot=-")
+    assertTrue "distinct delta equals indicator crossings on every signed weight pair"
+        (and [let before = singletonZSet "x" a
+                  delta = singletonZSet "x" b
+                  expected = (if a + b > 0L then 1L else 0L) - (if a > 0L then 1L else 0L)
+              in lookupWeight "x" (distinctDeltaZSet before delta) == expected
+             | a <- [-3L, -2L, -1L, 0L, 1L, 2L, 3L], b <- [-3L, -2L, -1L, 0L, 1L, 2L, 3L]])
+    assertTrue "weight overflow crossing retracts positive membership"
+        (toEntries (distinctDeltaZSet (singletonZSet "x" 9223372036854775807L) (singletonZSet "x" 1L)) == [("x", -1L)])
+    assertTrue "5832 forward and reverse distinct grouped steps equal full literal recomputation"
+        (and [distinctReplayControl l r batches
+             | l <- leftRows, r <- rightRows, batches <- [deltaPairs, reverse deltaPairs]])
+    assertTrue "distinct CLI ignores multiplicity changes until projected membership crosses zero"
+        (CLI.renderReplay ["--distinct","1","2","3","1","4","2",
+                           "1","2","1","1","4","0","1","2","-4","1","4","0"] ==
+            Right ["plinth-distinct-join-replay-v1",
+                   "step=1 join_delta=6:6 join_snapshot=6:6 group_delta=0:1 group_snapshot=0:1",
+                   "step=2 join_delta=6:2 join_snapshot=6:8 group_delta=- group_snapshot=0:1",
+                   "step=3 join_delta=6:-8 join_snapshot=- group_delta=0:-1 group_snapshot=-"])
+    assertTrue "distinct CLI rejects a missing or malformed batch without partial output"
+        (and [rejectedArgs x | x <- [["--distinct"], ["--distinct","1"], ["--distinct","1","2","3","1","4","x"]]])
