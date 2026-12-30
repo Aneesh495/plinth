@@ -272,6 +272,8 @@ sh scripts/replay-join-view.sh --distinct --modulus 3 1 -4 2 1 -1 3
 
 The preview accepts 1–128 batches, keys and values between −1,000 and 1,000, and weights between −1,000,000 and 1,000,000. Invalid input exits nonzero before printing any receipt. This preview compiles only the pure Frege modules in a temporary directory and is not a running SQL server or a durable transaction log. See [differential algebra](docs/DIFFERENTIAL_ALGEBRA.md#pure-finite-replay-of-a-composed-view) for the native APIs.
 
+The [native browser replay](https://aneesh495.github.io/plinth/) exposes five recorded moduli (1, 2, 3, 7 and 64) with both grouping modes and every original step retained. The browser displays actual captured receipts, not a second implementation of the algebra. For reproducible offline execution of the isolated source, see the [signed join source kit](docs/JOIN_REPLAY_SOURCE.md).
+
 ### 1. Build the Engine
 ```bash
 # Clone the repository
