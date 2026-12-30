@@ -123,6 +123,14 @@ is evaluated. The offline CLI flag `--distinct` selects this mode and emits
 a separate versioned header. This is a finite pure replay, not a claim
 about SQL server support.
 
+The CLI also accepts an explicit residue-group modulus from 1 through 64.
+This changes the actual native grouping function for both weighted and
+distinct modes; negative projected values use nonnegative residues.
+Explicit choices emit a version 2 header with the modulus, while the
+original default parity receipts remain unchanged. The standard native
+workflow independently recomputes full results for varied bounded
+user inputs and validates the exact installed-process text.
+
 ## 4. Incremental Aggregation with Monoids
 
 For associative and commutative aggregation functions $(M, \oplus, e)$ such as `SUM`, `COUNT`, and `AVG`:

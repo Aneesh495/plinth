@@ -7,7 +7,7 @@ type Rows = ZSet (Int, Int)
 type Batch = (Rows, Rows)
 
 usage :: String
-usage = "Usage: replay-join-view.sh [--distinct] LK LV LW RK RV RW [LK LV LW RK RV RW ...]"
+usage = "Usage: replay-join-view.sh [--distinct] [--modulus N] LK LV LW RK RV RW [LK LV LW RK RV RW ...]"
 
 parseIntBound :: Int -> String -> Either String Int
 parseIntBound bound raw =
@@ -56,18 +56,30 @@ renderStep (i, step) =
     ++ " group_snapshot=" ++ renderEntries step.groupSnapshot
 
 renderReplay :: [String] -> Either String [String]
-renderReplay ("--distinct":args) = renderReplayMode true args
-renderReplay args = renderReplayMode false args
+renderReplay ("--distinct":args) = renderReplayOptions true args
+renderReplay args = renderReplayOptions false args
+
+renderReplayOptions :: Bool -> [String] -> Either String [String]
+renderReplayOptions distinct ("--modulus":raw:args) =
+    case parseIntBound 64 raw of
+        Right n -> if n >= 1 then renderReplayModulus distinct n true args
+                   else Left "modulus must be an integer from 1 through 64"
+        Left _ -> Left "modulus must be an integer from 1 through 64"
+renderReplayOptions distinct args = renderReplayMode distinct args
 
 renderReplayMode :: Bool -> [String] -> Either String [String]
-renderReplayMode distinct args =
+renderReplayMode distinct args = renderReplayModulus distinct 2 false args
+
+renderReplayModulus :: Bool -> Int -> Bool -> [String] -> Either String [String]
+renderReplayModulus distinct modulus custom args =
     case parseBatches args of
         Left err -> Left err
         Right batches ->
             let replay = if distinct then replayDistinctJoinView else replayJoinView
                 steps = replay fst fst (\(_, a) (_, b) -> a + b)
-                           (\v -> v `mod` 2) emptyZSet emptyZSet batches
-                header = if distinct then "plinth-distinct-join-replay-v1" else "plinth-join-replay-v1"
+                           (\v -> v `mod` modulus) emptyZSet emptyZSet batches
+                prefix = if distinct then "plinth-distinct-join-replay" else "plinth-join-replay"
+                header = if custom then prefix ++ "-v2 modulus=" ++ show modulus else prefix ++ "-v1"
             in Right (header : map renderStep (zip [1 .. length steps] steps))
 
 main :: [String] -> IO ()
