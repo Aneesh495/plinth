@@ -260,6 +260,16 @@ positive projected weight from 6 to 8 does not alter the group's distinct
 count; crossing back to zero retracts one. The versioned receipt header
 is `plinth-distinct-join-replay-v1`.
 
+For a custom grouping, set `--modulus N` after optional `--distinct`
+and before the batches. The modulus is an integer from 1 through 64;
+negative projected values use nonnegative residues. Explicit modulus
+receipts use a version 2 header containing the selected modulus (the
+default invocation retains v1 for existing consumers). For example:
+
+```sh
+sh scripts/replay-join-view.sh --distinct --modulus 3 1 -4 2 1 -1 3
+```
+
 The preview accepts 1–128 batches, keys and values between −1,000 and 1,000, and weights between −1,000,000 and 1,000,000. Invalid input exits nonzero before printing any receipt. This preview compiles only the pure Frege modules in a temporary directory and is not a running SQL server or a durable transaction log. See [differential algebra](docs/DIFFERENTIAL_ALGEBRA.md#pure-finite-replay-of-a-composed-view) for the native APIs.
 
 ### 1. Build the Engine
